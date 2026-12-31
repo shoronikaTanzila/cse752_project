@@ -49,12 +49,15 @@ Each variant changes one option of a base model. The defaults reproduce the base
 - C-hard, C-type: draw tumor images with a high recent training loss, or gliomas, more often. At most 3 times the normal rate, with healthy images and epoch length unchanged.
 - A-512, A-blur: 512 input with full detail, or the 256 image enlarged, which separates detail from input size.
 - R-film, R-loc: route only the class answers or only the location.
+- F-M0, F-M2, F-M3, F-M4: every change that passed screening together, namely B-both, C-hard and A-blur. `Fs-` leaves out the enlarged input. M0 has no location head, so it takes no B change, and `Fs-M0` is C-hard-M0.
 
 ### Second look
 
 D-detail and D-zoom train a plain network on a square box around the tumor, cut from the 512 or the 256 image.
 
 Training boxes are true boxes moved by errors that M0 really makes on validation, because its masks on training images are too good. At evaluation the box comes from M0's rough mask, M3's location and size answers, or the true mask as an upper bound. Without a box the final mask is empty.
+
+D-zoom-hard adds hard-image sampling and is the second look of the combined model. Any finished first pass can point it, with its hints or its rough mask, without retraining. M4 points with true labels, so it stays an upper bound.
 
 ### Tumor gate
 
@@ -66,7 +69,7 @@ The threshold is the largest value up to 0.5 that passes at least 99% of validat
 
 Every variant uses the same optimizer, schedule, epoch count, batch order and augmentation for a given seed.
 
-Loss weights are calibrated once from a short M2 run on validation, then frozen for all models. The center-point loss gets its own T4 weight, measured the same way per head. The checkpoint with the best validation tumor Dice is kept. Each run has its own folder with config, log and results; finished runs are skipped and interrupted ones resume from the last epoch.
+Loss weights are calibrated once from a short M2 run on validation, then frozen for all models. The center-point loss gets its own T4 weight, measured the same way per head and input size. The checkpoint with the best validation tumor Dice is kept. Each run has its own folder with config, log and results; finished runs are skipped and interrupted ones resume from the last epoch.
 
 ## Evaluation
 
@@ -75,6 +78,14 @@ The test set is used only when `RUN_TEST` is on, `FINAL_RUNS` is written down an
 Scores use the 256 x 256 frame whatever the input size. Dice against the 512 x 512 masks is saved beside them, so resolution variants compare fairly.
 
 Dice, IoU and HD95 cover tumor images only, and an empty prediction scores the image diagonal for HD95. The false-positive rate is the share of healthy images with any predicted pixel. Paired differences use an image bootstrap on seed-averaged Dice, with per-seed differences listed beside it.
+
+`FINAL_PIPES` lists the two-pass pipelines by second look and pointer, and `HEADLINE` names the final model: D-zoom pointed by the hints of B-both. Predicted masks are saved beside each per-image table. `DRS_EVAL_SPLIT=val` rehearses the same evaluation on validation in a separate folder.
+
+### Report figures
+
+[[results/make_figures.py]] draws the report's result figures from tracked copies of the evaluation tables, without running a model.
+
+Training curves and example predictions also need the untracked run outputs. Examples follow a fixed rule: largest gains, median cases and largest losses of the final pipeline against M0 on seed 0.
 
 ### Gradient similarity
 

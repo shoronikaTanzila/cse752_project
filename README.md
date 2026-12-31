@@ -2,9 +2,53 @@
 
 CSE752 research project (MSCSE, BRAC University) on brain tumor segmentation in MRI slices.
 
+![Dataset](https://img.shields.io/badge/dataset-BRISC%202025-257de0) ![PyTorch](https://img.shields.io/badge/PyTorch-2.11-f47230) ![Test Dice](https://img.shields.io/badge/test%20Dice-86.40%25-00b894)
+
+![Example predictions on test images](results/figures/test_examples.png)
+
+*Test images: true outline (green), baseline (blue dots) and our final pipeline (orange dashes). Rows show its largest gains, typical cases and largest failures. Scans: [BRISC 2025](https://arxiv.org/abs/2506.14318), CC BY 4.0, outlines added.*
+
 **Question:** a model can answer small helper questions about a scan, such as "is there a tumor?", "what type?" and "where?". Does feeding those answers into the part that draws the mask (**routing**) beat using the questions only as extra training?
 
-**Current results and remaining work: [STATUS.md](STATUS.md)**
+**Answer:** no, routing adds nothing measurable. Using the answers to decide **where to zoom in** does help.
+
+**Full report: [STATUS.md](STATUS.md)**
+
+## How the final pipeline works
+
+```mermaid
+flowchart LR
+    A[MRI slice] --> B[Network 1<br>B-both]
+    B --> C[Tumor? Where?<br>How big?]
+    C --> D[Zoom into<br>that area]
+    A --> D
+    D --> E[Network 2<br>D-zoom]
+    E --> F[Tumor mask]
+```
+
+## Results
+
+Test set, 860 tumor and 140 healthy images, mean of 3 seeds:
+
+| Model | Dice | IoU | Glioma Dice | Missed tumors |
+|---|---|---|---|---|
+| Baseline U-Net (M0) | 84.65% | 77.69% | 75.39% | 18.7 |
+| + six helper tasks (M2) | 85.29% | 78.29% | 74.78% | 15.7 |
+| + routing (M3) | 85.32% | 78.43% | 74.89% | 15.3 |
+| **Final pipeline** | **86.40%** | **79.71%** | **77.97%** | **8.3** |
+| *True answers routed (M4, upper bound)* | *90.21%* | *83.68%* | *84.08%* | *0.3* |
+
+The final pipeline beats the baseline by 1.75 points of Dice (95% interval 1.06 to 2.47). We do not claim to beat published work, see [the comparison](STATUS.md#8-against-published-results).
+
+![What helped on the test set](results/figures/test_gains.png)
+
+| Dice by tumor type, size and plane | Training curves |
+|---|---|
+| ![Dice by group](results/figures/test_dice_by_group.png) | ![Validation Dice during training](results/figures/validation_curves.png) |
+
+| Helper tasks: ROC curves | Helper tasks: confusion matrices |
+|---|---|
+| ![ROC curves](results/figures/roc_curves.png) | ![Confusion matrices](results/figures/confusion_matrices.png) |
 
 ## What is in the repo
 
@@ -14,9 +58,10 @@ CSE752 research project (MSCSE, BRAC University) on brain tumor segmentation in 
 | `docs/cr/cr_0001_decompose_route_segment.md` | Plan 1: the main models, M0 to M6 |
 | `docs/cr/cr_0002_better_hints_and_ablation.md` | Plan 2: improvements for hard images, and the ablation studies |
 | `lat.md/pipeline.md` | How the current code works, and why |
-| `STATUS.md` | Results so far and what is left |
+| `STATUS.md` | Results report |
+| `results/` | Result tables, figures and the script that draws them |
 
-The dataset, trained weights and run outputs are **not** in git.
+The dataset, trained weights and raw run outputs are **not** in git.
 
 ## Models
 
@@ -29,13 +74,14 @@ All use the same U-Net with an ImageNet-pretrained ResNet34 encoder and 256 x 25
 | M2 | All six helper tasks, as extra training only |
 | M3 | M2, with the predicted answers routed into the decoder |
 | M4 | M3 with the **true** answers. An upper bound, not a usable model |
-| M5 | The final M3 without one helper task |
+| M5 | The final M3 without one helper task (not run) |
 | M6 | M3 with the answers shuffled between images |
 | A-512, A-blur | 512 x 512 input, with real detail or just enlarged |
 | B-loss, B-head, B-both | M3 with a better location loss, a finer location head, or both |
 | B-M2 | B-both without routing |
 | C-hard, C-type | Show hard images, or gliomas, more often |
 | D-detail, D-zoom | Look twice: find the tumor, zoom in, draw it again |
+| **D-zoom@B-both-hints** | **Final pipeline:** B-both says where to look, D-zoom draws the mask there |
 | R-film, R-loc | Route only the class answers, or only the location |
 
 The six helper tasks are tumor yes/no, tumor type, scan plane, location, size and edges.
@@ -65,11 +111,12 @@ This trains every run in `RUN_IDS`. Finished runs are skipped and an interrupted
 |---|---|
 | `DRS_SMOKE_TEST=1` | Short check of every variant |
 | `DRS_RUN_IDS="M3:1,M2:1"` | Train only these runs, as `model:seed` |
-| `DRS_RUN_TEST=1` | Opens the test set. **Do not use yet** |
+| `DRS_RUN_TEST=1` | Final evaluation on the test set. **Already done once**, so do not use it to choose models |
+| `DRS_EVAL_SPLIT=val` | With `DRS_RUN_TEST=1`: runs the same evaluation on validation images instead |
 
 ## Rules we follow
 
-- **The test set stays closed** until every run is finished and the final model list is written down. It is then used once.
+- **The test set was used once,** on 31 December 2026, after the final model list was written down. New experiments are reported on validation only.
 - All choices are made on the validation set.
 - Every reported result records its seed. The main results use seeds 0, 1 and 2.
 - Ideas that fail are reported too.

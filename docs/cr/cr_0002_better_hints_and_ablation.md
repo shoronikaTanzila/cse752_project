@@ -27,6 +27,13 @@ This replaces the timing in CR 0001, section 4.10.
 - All choices are made on validation.
 - The test set is then used **once**, for all models of both CRs. No model, threshold or setting changes after that.
 
+**Change of plan, 31 Dec 2026, decided before the test set was opened.** Training stopped at 58 finished runs and the test evaluation runs now. The combined model (5.6) had only one seed, so it is not a candidate and is not tested. M5 (5.7) has not been run. Either can still be trained later, but would be reported on validation only and cannot replace the final model.
+
+- **Final model:** D-zoom, pointed by the hints of B-both. Best usable validation result with the fewest missed tumors.
+- **Also tested, all with seeds 0, 1 and 2:** M0 to M4, M6, every A, B, C, D and R model, and D-zoom or D-detail with other pointers.
+- **Main question:** M3 against M2, as planned in CR 0001.
+- The list is `FINAL_RUNS`, `FINAL_PIPES` and `HEADLINE` in the notebook. Checkpoint fingerprints are in `outputs/tables/frozen_before_test.txt`.
+
 ## 3. Why these four changes
 
 Validation results from CR 0001 so far (559 tumor images, 159 healthy). M0 has three seeds, the others two:
@@ -169,6 +176,17 @@ Only changes that pass the screening rule after three seeds go in.
 |---|---|---|
 | F | All kept changes together, for M0, M2, M3 and M4 | up to 12 |
 | F-minus-k | The combined M3 without one kept change, in turn | up to 12 |
+
+**Setup after screening.** Passed: B-both, C-hard, zoom (D-zoom) and the enlarged input (A-blur). D-detail and A-512 add nothing over D-zoom and A-blur, so the simpler versions go in. C-hard is used instead of C-type because it scores the same and does not need the tumor type.
+
+| Part | Uses |
+|---|---|
+| First pass, F-M0 to F-M4 | B-both (not for M0), C-hard, A-blur |
+| First pass without A-blur, Fs-M2 to Fs-M4 | B-both, C-hard. Fs-M0 is C-hard-M0 |
+| Second look, D-zoom-hard | D-zoom, C-hard. Shared by all first passes with the same seed |
+
+- The first pass points with its hints. M0 has none, so it points with its rough mask. Report the rough-mask pointer for the others too.
+- The versions without A-blur run first. They are its leave-one-out and take about a quarter of the time.
 
 - F-minus-k is the leave-one-out ablation. Changes can overlap, so separate gains do not simply add up.
 - F for M2 and M3 answers the main question again: **with better hints, does routing beat extra practice?**

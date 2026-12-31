@@ -1,94 +1,204 @@
-# Status report
+# Results report: Decompose, Route, Segment
 
-**30 December 2026.** 40 of the 54 runs in the current queue are finished. Training is paused.
+**31 December 2026.** Training is stopped and the one-time test evaluation is done. All test numbers below are final.
 
-> All numbers are on the **validation set** (559 tumor and 159 healthy images). The test set has not been used. These are not final results.
+## 1. Summary
 
-## Summary
+**Question:** a model can answer small helper questions about a brain scan (is there a tumor, what type, where, how big). Does feeding those answers into the part that draws the tumor mask (**routing**) beat using them only as extra training?
 
-1. **Helper tasks help a little.** Used as extra training, they raise tumor Dice from .8493 to .8557.
-2. **Routing the answers into the decoder adds nothing measurable,** even with better location hints.
-3. **Three kinds of change passed our check, averaged over three seeds:** a better location head, practicing more on hard images, and practicing more on gliomas.
-4. **Looking twice is the strongest idea so far:** about .870 when M3's hints choose where to zoom in. It has two of its three seeds.
-5. **There is a lot of room left.** With perfect answers (M4), Dice reaches .9101.
+**Answer: no measurable gain.** The test difference is +0.03 points of Dice (95% interval −0.38 to +0.42).
 
-## Main models
+**What does work is using the answers to decide where to zoom in.** Our final pipeline has two steps:
 
-Mean over three seeds, except M1. HD95 is the boundary error in pixels, lower is better. False alarms are healthy images with any predicted tumor.
+1. A first network (B-both) predicts the tumor's location and size.
+2. A second network (D-zoom) enlarges that area and draws the mask.
 
-| Model | Tumor Dice (± SD) | IoU | Glioma Dice | HD95 | Missed tumors (of 559) | False alarms |
-|---|---|---|---|---|---|---|
-| M0, baseline | .8493 ± .0049 | .7764 | .7374 | 12.5 | 8.3 | 2.7% |
-| M1, type task (1 seed) | .8502 | .7772 | .7352 | 14.3 | 12 | 1.3% |
-| M2, helper tasks, no routing | .8557 ± .0024 | .7831 | .7522 | 13.2 | 9.7 | 0.2% |
-| M3, helper tasks and routing | .8541 ± .0050 | .7817 | .7493 | 12.3 | 8.7 | 0.2% |
-| *M4, true answers (upper bound)* | *.9101 ± .0005* | *.8439* | *.8705* | *4.4* | *0* | *0.2%* |
+| Test set, mean of 3 seeds | Baseline U-Net (M0) | Final pipeline | Change (95% interval) |
+|---|---|---|---|
+| Tumor Dice | 84.65% | **86.40%** | **+1.75 points** (1.06 to 2.47) |
+| Tumor IoU | 77.69% | **79.71%** | **+2.02 points** (1.29 to 2.75) |
+| Glioma Dice (the hardest type) | 75.39% | **77.97%** | **+2.58 points** (1.28 to 3.92) |
+| Missed tumors, of 860 | 18.7 | **8.3** | 10.3 fewer |
+| Boundary error (HD95, pixels) | 15.2 | **11.0** | 4.2 lower |
 
-### Does routing help?
+The Dice gain is positive on all three seeds (+1.75, +1.43 and +2.08).
 
-| Comparison | Dice change | 95% interval |
-|---|---|---|
-| Helper tasks against none (M2 − M0) | **+.0064** | .0003 to .0129 |
-| Routing against no routing (M3 − M2) | −.0016 | −.0062 to .0029 |
-| The same with better location hints (B-both − B-M2) | +.0004 | −.0033 to .0041 |
-| True against predicted answers (M4 − M3) | +.0560 | .0439 to .0684 |
+![Validation and test Dice for the main models](results/figures/dice_validation_and_test.png)
 
-The intervals cover variation between images, not between training seeds.
+*Figure 1. Dice on validation (open) and test (filled). Upper bounds use the true answers, so they are not usable models.*
 
-## Improvement ideas
+## 2. Setup
 
-**Pass rule, set before the results:** averaged over three seeds, tumor Dice up by at least .005 **or** glioma Dice up by at least .01, with no more missed tumors and at most 1 point more false alarms.
-
-| Idea | Compared with | Tumor Dice | Change | Glioma change | Missed tumors | Result |
-|---|---|---|---|---|---|---|
-| **B-both**, better location loss and head | M3 | .8621 | **+.0080** | +.0074 | 8.7 → 4.3 | **Pass** |
-| **C-hard-M3**, more hard images | M3 | .8619 | **+.0078** | +.0148 | 8.7 → 5.7 | **Pass** |
-| **B-M2**, B-both without routing | M2 | .8618 | **+.0061** | +.0060 | 9.7 → 6.0 | **Pass** |
-| **C-type**, more gliomas | M0 | .8548 | **+.0054** | +.0240 | 8.3 → 6.3 | **Pass** |
-| **C-hard-M0**, more hard images | M0 | .8545 | **+.0051** | +.0143 | 8.3 → 5.3 | **Pass** |
-| B-loss, location loss only | M3 | .8588 | +.0047 | +.0039 | 8.7 → 5.3 | Narrow fail |
-| B-head, finer location head only | M3 | .8513 | −.0028 | −.0090 | 8.7 → 10.3 | Fail |
-
-The 512 x 512 models (A-512, A-blur) have one seed each and did not pass on it.
-
-### Looking twice (seeds 0 and 1 only)
-
-| Model | What picks the zoom area | Tumor Dice | Change from M0 | IoU | Missed tumors | False alarms |
-|---|---|---|---|---|---|---|
-| M0, same two seeds | – | .8499 | – | .7774 | 8 | 2.5% |
-| D-zoom | M0's rough mask | .8633 | +.0133 | .7964 | 8 | 0.6% |
-| D-detail | M0's rough mask | .8638 | +.0139 | .7969 | 8 | 0.6% |
-| **D-zoom** | **M3's hints** | **.8701** | **+.0202** | **.7999** | **1.5** | **0%** |
-| **D-detail** | **M3's hints** | **.8682** | **+.0183** | **.7979** | **1.5** | **0%** |
-| *D-zoom* | *True mask (upper bound)* | *.9164* | *+.0665* | *.8554* | *0* | *0%* |
-
-- The gain comes from **zooming in**, not from the sharper 512 image. The two versions score about the same.
-- We still need to check whether M2's hints point just as well. That decides whether the credit goes to the helper tasks alone.
-
-## Against the BRISC paper
-
-The paper reports 80.6% IoU for its best model (SaberNet) and 75.7% for U-Net. Our best so far is about 80.0% on validation. **This is not a fair comparison yet:** theirs is on the test set, and we also train on healthy images. We cannot claim to beat the paper.
-
-## What is left
-
-| Step | New runs |
+| | |
 |---|---|
-| 1. Look twice, seed 2 (D-detail, D-zoom) | 2 |
-| 2. Comparison runs: M1 seeds 1 and 2, R-film and R-loc | 8 |
-| 3. 512 x 512 models, seeds 1 and 2 | 4 |
-| 4. Combined model from the ideas that passed, and the same model without each idea | up to 24 |
-| 5. M5: the final model without each helper task | 15 |
-| 6. Checks without training: shuffled answers (M6), one true answer at a time, tumor gate, zooming with M2's hints | 0 |
-| 7. Ablation data package: all tables and figures for the paper | 0 |
-| 8. Write down the final models, then **one** test evaluation | 0 |
+| Data | BRISC 2025, MRI slices with glioma, meningioma, pituitary tumor or no tumor |
+| Validation | 559 tumor and 159 healthy images, held out from the training set. Used for all choices |
+| Test | Official test set: 860 tumor and 140 healthy images. Used once |
+| Network | U-Net with an ImageNet-pretrained ResNet34 encoder, 256 × 256 input unless noted, 30 epochs |
+| Seeds | 0, 1 and 2 for every model |
+| Scores | Dice and IoU are averages per tumor image. HD95 is in 256 × 256 pixels, lower is better |
+| Intervals | 95% bootstrap over images. They do **not** cover variation between training seeds |
 
-Steps 1 to 3 need about 5.5 hours on the RTX 4060. Steps 4 to 7 still need code.
+The model list, the final pipeline and all checkpoints were fixed before the test set was opened. Their checksums are in [frozen_before_test.txt](results/tables/frozen_before_test.txt).
 
-**To decide before step 4:** C-hard and C-type both change how often images are shown, and the plan does not say what to do when both pass. Suggestion: use C-hard, because it improved Dice on every seed and was also tested on M3.
+![Validation Dice during training](results/figures/validation_curves.png)
 
-## Limits to keep in mind
+*Figure 2. Validation Dice during training. The curves are flat by the last epochs.*
 
-- The gains are small, and some intervals only just clear zero or include it (C-hard-M0: −.0004 to .0111).
-- We tried many ideas on the same validation set, so the best scores are probably a little optimistic.
-- The training boxes for looking twice copy the errors M0 makes on validation, which may also flatter those scores slightly.
-- BRISC has no patient IDs, so the same patient may appear in both training and validation.
+## 3. Test results
+
+| Model | Tumor Dice (± SD) | IoU | Glioma Dice | HD95 | Missed, of 860 | False alarms on healthy |
+|---|---|---|---|---|---|---|
+| M0, baseline | 84.65 ± 0.09% | 77.69% | 75.39% | 15.2 | 18.7 | 0.24% |
+| M1, + tumor type task | 84.35 ± 0.13% | 77.40% | 72.90% | 17.0 | 23.0 | 0% |
+| M2, six helper tasks | 85.29 ± 0.27% | 78.29% | 74.78% | 14.2 | 15.7 | 0.24% |
+| M3, M2 with routing | 85.32 ± 0.52% | 78.43% | 74.89% | 14.0 | 15.3 | 0% |
+| B-both, M3 with better location | 85.83 ± 0.62% | 78.86% | 76.03% | 12.4 | 11.3 | 0% |
+| B-M2, M2 with better location | 85.93 ± 0.42% | 78.97% | 75.61% | 12.1 | 11.3 | 0% |
+| Zoom where M0's mask is | 85.65 ± 0.20% | 79.17% | 77.08% | 15.1 | 19.3 | 0% |
+| Zoom where M3 points | 85.85 ± 0.33% | 79.10% | 77.46% | 11.5 | 9.0 | 0% |
+| Zoom where B-M2 points | 86.37 ± 0.14% | 79.71% | 77.74% | 10.9 | 8.3 | 0% |
+| **Final: zoom where B-both points** | **86.40 ± 0.27%** | **79.71%** | **77.97%** | **11.0** | **8.3** | **0%** |
+| Zoom where B-both's mask is | 86.47 ± 0.64% | 79.96% | 77.21% | 12.2 | 12.3 | 0% |
+| *M4, true answers routed (upper bound)* | *90.21 ± 0.18%* | *83.68%* | *84.08%* | *5.3* | *0.3* | *0%* |
+| *Zoom at the true place (upper bound)* | *91.10 ± 0.11%* | *85.06%* | *86.13%* | *4.3* | *0.3* | *0%* |
+
+- The three pipelines around 86.4% are tied. We report the one we chose before the test, not the highest number.
+- All 27 models are in [summary.csv](results/tables/summary.csv), and each seed is in [per_run.csv](results/tables/per_run.csv).
+
+![Gains on the test set](results/figures/test_gains.png)
+
+*Figure 3. Each row compares two models on the same test images.*
+
+## 4. Does routing help?
+
+We tested it in three settings. None shows a gain.
+
+| Routing against no routing | Validation | Test (95% interval) |
+|---|---|---|
+| Plain (M3 − M2) | −0.16 | +0.03 (−0.38 to +0.42) |
+| With better location answers (B-both − B-M2) | +0.04 | −0.11 (−0.62 to +0.39) |
+| Answers used to choose the zoom (M3 − M2 as the pointer) | −0.21 | 0.00 (−0.47 to +0.46) |
+
+**Why not?**
+
+- **The network does listen to the answers.** Giving it the answers of a different image (M6) lowers Dice by 3.51 points.
+- **Correct answers would help a lot.** True answers (M4) add 4.89 points over predicted ones.
+- **The predicted answers seem to add little that the network does not already know.** They come from the same encoder that the mask is drawn from.
+
+So the helper tasks are useful as extra training (M2 − M0: +0.64, interval 0.04 to 1.29) and as a pointer for zooming. The final pipeline does not depend on routing, because B-M2, which has none, points equally well.
+
+## 5. Which ideas worked?
+
+Changes are in points of Dice against the model each idea was added to.
+
+| Idea | Compared with | Validation | Test (95% interval) | Held up on test? |
+|---|---|---|---|---|
+| **Final pipeline** | M0 | +2.43 | **+1.75** (1.06 to 2.47) | **Yes** |
+| **Zoom in (D-zoom)** | M0 | +1.52 | **+1.00** (0.66 to 1.36) | **Yes** |
+| **Zoom in, sharper image (D-detail)** | M0 | +1.61 | **+0.99** (0.63 to 1.34) | **Yes** |
+| **512 × 512 input (A-512)** | M0 | +0.63 | **+0.66** (0.08 to 1.25) | **Yes** |
+| **Better location, no routing (B-M2)** | M2 | +0.61 | **+0.64** (0.17 to 1.14) | **Yes** |
+| **Better location, with routing (B-both)** | M3 | +0.80 | **+0.50** (0.01 to 1.03) | **Barely** |
+| 512 × 512, enlarged only (A-blur) | M0 | +1.06 | +0.54 (−0.07 to 1.16) | Unclear |
+| Hard images more often (C-hard-M0) | M0 | +0.51 | +0.23 (−0.23 to 0.70) | No |
+| Gliomas more often (C-type) | M0 | +0.54 | +0.10 (−0.34 to 0.55) | No |
+| Hard images more often (C-hard-M3) | M3 | +0.78 | +0.03 (−0.48 to 0.58) | No |
+| Better location loss only (B-loss) | M3 | +0.47 | +0.06 (−0.44 to 0.58) | No |
+| Finer location head only (B-head) | M3 | −0.28 | −0.12 (−0.47 to 0.23) | No |
+
+- **The gain from zooming comes from focus, not detail.** D-zoom and D-detail score the same.
+- **Showing hard images more often looked good on validation and then failed on test.** This is why the test set was kept closed.
+- **The tumor type task alone did not help.** It lowered glioma Dice by 2.49 points (interval 1.43 to 3.59).
+
+## 6. Where the gains are
+
+![Dice by tumor type, size and plane](results/figures/test_dice_by_group.png)
+
+*Figure 4. Test Dice by group, mean of 3 seeds.*
+
+| Group | M0 | Final | Change |
+|---|---|---|---|
+| Small tumors | 80.37% | 83.31% | **+2.94** |
+| Medium tumors | 88.45% | 88.52% | +0.07 |
+| Large tumors | 86.34% | 88.08% | +1.74 |
+| Glioma | 75.39% | 77.97% | **+2.58** |
+| Meningioma | 89.62% | 91.27% | +1.65 |
+| Pituitary | 87.42% | 88.58% | +1.16 |
+
+**Weak spot:** nearly all tumors the final pipeline still misses are meningiomas whose original image was not 512 × 512. These are 10% of the meningioma training images but 39% of the test ones. On them the pipeline reaches 86.41%, better than M0 (82.51%) but **worse than M2 (89.79%)**.
+
+![Example test predictions](results/figures/test_examples.png)
+
+*Figure 5. Test examples from seed 0, chosen by a fixed rule: the four largest gains over M0, the four closest to the median, and the four largest losses. Percentages are Dice. Scans: BRISC 2025, Fateh et al., CC BY 4.0, outlines added.*
+
+When the first network points to the wrong place, the second one cannot recover (bottom row).
+
+## 7. How good are the helper answers?
+
+| Task (test, mean of 3 seeds) | M3 accuracy | B-both accuracy |
+|---|---|---|
+| Tumor or not | 99.13% | 99.30% |
+| Tumor type | 98.00% | 97.63% |
+| Scan plane | 99.00% | 99.03% |
+| Tumor size (small, medium, large) | 85.47% | 85.74% |
+| Location error, average | 4.0 pixels | **2.8 pixels** |
+| Location off by more than 8 pixels | 12.8% of tumors | **9.4% of tumors** |
+
+![ROC curves](results/figures/roc_curves.png)
+
+*Figure 6. ROC curves of M3's helper tasks on the test set.*
+
+![Confusion matrices](results/figures/confusion_matrices.png)
+
+*Figure 7. Confusion matrices of M3 on the test set. Size is the only class task with many mistakes, mostly between neighboring sizes.*
+
+![Correlation of helper answers and Dice](results/figures/feature_correlation.png)
+
+*Figure 8. Rank correlation on test tumor images (M3). Dice falls as the location error grows (−0.38).*
+
+![Gradient similarity between tasks](results/figures/gradient_similarity.png)
+
+*Figure 9. How far each task pulls the shared encoder in the same direction (M2). Location (0.21) and size (0.17) agree most with drawing the mask. Scan plane does not (−0.01).*
+
+## 8. Against published results
+
+| Source | IoU on the BRISC test set |
+|---|---|
+| BRISC paper, U-Net | 75.7% |
+| BRISC paper, best model (SaberNet) | 80.6% |
+| Our baseline, M0 | 77.7% |
+| Our final pipeline | 79.7% |
+
+**We do not claim to beat published work.** The setups also differ: we train on healthy images too, and the paper reports a weighted average. The fair comparison is with our own baseline. A 2026 paper, [Cao et al.](https://www.frontiersin.org/journals/neuroscience/articles/10.3389/fnins.2026.1999080/full), appears to report higher Dice than ours: 87.4% for its model and 87.0% for a plain U-Net. We have these numbers from a page summary only and still need to check them and the setup in the paper.
+
+## 9. Limits
+
+- **Many ideas were tried on one validation set.** The chosen pipeline's validation score (87.37%) was therefore optimistic. The test score is 0.97 points lower.
+- **The final pipeline uses two networks,** so part of its gain may come from extra computation. We did not compare it with an ensemble of two baselines.
+- **BRISC has no patient IDs,** so the same patient may appear in training and test.
+- **D-zoom was trained with location errors copied from M0's validation mistakes,** which may flatter its validation scores slightly.
+- **One dataset only,** and 2D slices only.
+
+## 10. Not done
+
+| Item | Status |
+|---|---|
+| Combined model with several ideas at once | Stopped after seed 0, validation only. Its first network reached 86.66% on its own; the full version with zoom was not evaluated |
+| M5, leaving out one helper task at a time | Not run |
+| Full ablation data (cost, inference time, all breakdowns) | Not started |
+| Run on Kaggle | Not tested |
+
+The test set is now used. **Any further experiment should be reported on validation only.**
+
+## 11. Files
+
+| Path | Content |
+|---|---|
+| [`results/tables/`](results/tables) | Test tables. Files starting with `validation_` are the same tables on validation |
+| [`results/figures/`](results/figures) | All figures in this report |
+| [`results/make_figures.py`](results/make_figures.py) | Redraws figures 1 to 5 from saved results |
+| [`notebooks/decompose_route_segment.ipynb`](notebooks/decompose_route_segment.ipynb) | All training and evaluation code |
+| [`docs/cr/`](docs/cr) | The two plans, including the change of plan before the test |
+
+**Data credit:** Fateh et al., *BRISC: Annotated Dataset for Brain Tumor Segmentation and Classification*, [arXiv:2506.14318](https://arxiv.org/abs/2506.14318), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) in its [Zenodo release](https://zenodo.org/records/17524350).
