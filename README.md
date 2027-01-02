@@ -12,7 +12,7 @@ CSE752 research project (MSCSE, BRAC University) on brain tumor segmentation in 
 
 **Answer:** no, routing adds nothing measurable. Using the answers to decide **where to zoom in** does help.
 
-**Full report: [STATUS.md](STATUS.md)**
+**Start here: [Project guide (PDF)](results/PROJECT_GUIDE.pdf)** · [Status report](STATUS.md) · [Ablation study](results/ABLATION.md) · [Draft discussion](results/DISCUSSION.md)
 
 ## How the final pipeline works
 
@@ -59,7 +59,10 @@ The final pipeline beats the baseline by 1.75 points of Dice (95% interval 1.06 
 | `docs/cr/cr_0002_better_hints_and_ablation.md` | Plan 2: improvements for hard images, and the ablation studies |
 | `lat.md/pipeline.md` | How the current code works, and why |
 | `STATUS.md` | Results report |
-| `results/` | Result tables, figures and the script that draws them |
+| `results/PROJECT_GUIDE.pdf` | Illustrated walk through the data, every experiment and the final pipeline |
+| `results/ABLATION.md` | Ablation study |
+| `results/DISCUSSION.md` | Draft results, discussion and limits for the paper |
+| `results/` | Result tables, figures and the scripts that make them |
 
 The dataset, trained weights and raw run outputs are **not** in git.
 
@@ -74,7 +77,7 @@ All use the same U-Net with an ImageNet-pretrained ResNet34 encoder and 256 x 25
 | M2 | All six helper tasks, as extra training only |
 | M3 | M2, with the predicted answers routed into the decoder |
 | M4 | M3 with the **true** answers. An upper bound, not a usable model |
-| M5 | The final M3 without one helper task (not run) |
+| M5 | M3 without one helper task (one seed, validation only) |
 | M6 | M3 with the answers shuffled between images |
 | A-512, A-blur | 512 x 512 input, with real detail or just enlarged |
 | B-loss, B-head, B-both | M3 with a better location loss, a finer location head, or both |

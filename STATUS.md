@@ -142,7 +142,7 @@ When the first network points to the wrong place, the second one cannot recover 
 | Tumor type | 98.00% | 97.63% |
 | Scan plane | 99.00% | 99.03% |
 | Tumor size (small, medium, large) | 85.47% | 85.74% |
-| Location error, average | 4.0 pixels | **2.8 pixels** |
+| Location error, median | 4.0 pixels | **2.8 pixels** |
 | Location off by more than 8 pixels | 12.8% of tumors | **9.4% of tumors** |
 
 ![ROC curves](results/figures/roc_curves.png)
@@ -170,23 +170,23 @@ When the first network points to the wrong place, the second one cannot recover 
 | Our baseline, M0 | 77.7% |
 | Our final pipeline | 79.7% |
 
-**We do not claim to beat published work.** The setups also differ: we train on healthy images too, and the paper reports a weighted average. The fair comparison is with our own baseline. A 2026 paper, [Cao et al.](https://www.frontiersin.org/journals/neuroscience/articles/10.3389/fnins.2026.1999080/full), appears to report higher Dice than ours: 87.4% for its model and 87.0% for a plain U-Net. We have these numbers from a page summary only and still need to check them and the setup in the paper.
+**We do not claim to beat published work.** The setups also differ: we train on healthy images too, and the paper reports a weighted average. The fair comparison is with our own baseline. A 2026 paper, [Cao et al.](https://www.frontiersin.org/journals/neuroscience/articles/10.3389/fnins.2026.1999080/full), reports higher Dice than ours: 87.39% for its model and 86.95% for a plain U-Net. It tests on a random half of the official test set, uses the other half for validation, and trains each model once. Details are in [the discussion](results/DISCUSSION.md#3-comparison-with-published-work).
 
 ## 9. Limits
 
 - **Many ideas were tried on one validation set.** The chosen pipeline's validation score (87.37%) was therefore optimistic. The test score is 0.97 points lower.
-- **The final pipeline uses two networks,** so part of its gain may come from extra computation. We did not compare it with an ensemble of two baselines.
+- **The final pipeline uses two networks,** so it costs more: twice the parameters and 2.6 times M0's time per image. The gain is not just from having two networks. On validation it beats two averaged baselines by 2.00 points (1.12 to 2.96).
 - **BRISC has no patient IDs,** so the same patient may appear in training and test.
 - **D-zoom was trained with location errors copied from M0's validation mistakes,** which may flatter its validation scores slightly.
-- **One dataset only,** and 2D slices only.
+- **One dataset and one network type only.** All models are a U-Net with a ResNet34 encoder on 2D slices. Gains on stronger networks are untested.
 
 ## 10. Not done
 
 | Item | Status |
 |---|---|
 | Combined model with several ideas at once | Stopped after seed 0, validation only. Its first network reached 86.66% on its own; the full version with zoom was not evaluated |
-| M5, leaving out one helper task at a time | Not run |
-| Full ablation data (cost, inference time, all breakdowns) | Not started |
+| More seeds for M5, leaving out one helper task at a time | Only seed 0 was run. Location was the only task whose removal clearly lowered Dice (−0.76 points on validation), see [the ablation study](results/ABLATION.md#2-which-helper-task-matters) |
+| Removing parts of the final pipeline one by one | Only partly covered, by comparing it with its simpler versions |
 | Run on Kaggle | Not tested |
 
 The test set is now used. **Any further experiment should be reported on validation only.**
@@ -195,9 +195,12 @@ The test set is now used. **Any further experiment should be reported on validat
 
 | Path | Content |
 |---|---|
+| [`results/ABLATION.md`](results/ABLATION.md) | Ablation study: what each part adds, costs and breakdowns |
+| [`results/DISCUSSION.md`](results/DISCUSSION.md) | Draft results, discussion and limits for the paper |
 | [`results/tables/`](results/tables) | Test tables. Files starting with `validation_` are the same tables on validation |
 | [`results/figures/`](results/figures) | All figures in this report |
 | [`results/make_figures.py`](results/make_figures.py) | Redraws figures 1 to 5 from saved results |
+| [`results/measure_models.py`](results/measure_models.py), [`results/make_ablation.py`](results/make_ablation.py) | Measure cost and extra validation checks, and build the ablation study |
 | [`notebooks/decompose_route_segment.ipynb`](notebooks/decompose_route_segment.ipynb) | All training and evaluation code |
 | [`docs/cr/`](docs/cr) | The two plans, including the change of plan before the test |
 

@@ -87,6 +87,28 @@ Dice, IoU and HD95 cover tumor images only, and an empty prediction scores the i
 
 Training curves and example predictions also need the untracked run outputs. Examples follow a fixed rule: largest gains, median cases and largest losses of the final pipeline against M0 on seed 0.
 
+### Ablation report
+
+[[results/make_ablation.py]] builds the ablation report from saved tables and a text template, without running a model. It lists unfinished leave-one-out runs as such.
+
+[[results/measure_models.py]] supplies the parts that need the GPU: model cost, learned routing strength, and two validation-only checks. [[results/measure_models.py#true_hints]] replaces one predicted answer at a time with the truth, and [[results/measure_models.py#two_networks]] compares the final pipeline with two averaged networks.
+
+### Project guide
+
+The illustrated PDF guide explains the data, each experiment and the final pipeline to the team. Its experiment scores come from the saved tables.
+
+[[results/guide/images.py]] runs saved models on validation images to draw the example panels. [[results/guide/draw.py#net]] draws every network variant from the same switches, with new parts highlighted. [[results/guide/text.py#chapters]] holds the text, and [[results/guide/build.py]] prints the pages to `results/PROJECT_GUIDE.pdf` with headless Edge.
+
+The followed examples are validation images, so the guide adds no new use of the test set.
+
+### Encoder maps
+
+Heat maps compare where the encoders of M0 and the final pipeline respond, on validation images only.
+
+[[results/guide/cams.py#measure]] scores every validation tumor over three seeds, and [[results/guide/cams.py#panel]] draws examples picked by rule or at random. Maps explain each network's own strongest tumor pixels, so the true mask never guides them.
+
+[[results/guide/cams.py#cams]] gives three maps. Grad-CAM is measured but not drawn: it averages gradients over the image, so its hot spots can fall far from the pixels that matter. HiResCAM keeps position, and plain feature strength needs no gradient.
+
 ### Gradient similarity
 
 Cosine similarity between task gradients shows whether tasks pull the shared encoder in similar directions.
